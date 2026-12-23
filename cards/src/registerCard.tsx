@@ -190,6 +190,6 @@ export function defineCard(def: CardDef): void {
     name: def.name,
     description: def.description,
     preview: false,
-    documentationURL: "https://github.com/eduser25/netwrth-home-assistant",
+    documentationURL: "https://github.com/netwrth-app/netwrth-home-assistant",
   });
 }
