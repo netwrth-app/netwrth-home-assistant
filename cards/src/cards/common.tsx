@@ -9,6 +9,8 @@ import {
   conceal,
   fetchOverview,
   fetchSeries,
+  errorCode,
+  errorText,
   reveal,
 } from "../lib/ha";
 import PinPad from "../components/PinPad";
@@ -93,6 +95,11 @@ export function ambientEffect(config: BaseCardConfig): AmbientEffect {
 }
 
 const REFRESH_MS = 60_000;
+// Failed fetches retry sooner than the poll, backing off 5s, 10s, 20s, 40s
+// and then settling at the poll interval. Errors that a retry can't fix
+// (feature off, entry gone) wait for the regular poll.
+const RETRY_BASE_MS = 5_000;
+const PERMANENT_ERRORS = new Set<string | number>(["not_enabled", "not_found"]);
 
 // Shared load/refresh cycle: overview (key state + accounts) plus whatever
 // payload the card's fetcher pulls, re-pulled every minute and after
@@ -118,11 +125,13 @@ export function useNetwrthCore<T>(
   const [tick, setTick] = useState(0);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const failures = useRef(0);
 
   // Drop stale revealed data and refetch: the values on screen may predate
   // the reveal window's expiry, so don't keep showing them while loading.
   const expire = useCallback(() => {
     setData(null);
+    setError(null);
     setOverview((ov) =>
       ov ? { ...ov, me: { ...ov.me, censored: true, revealed: false, reveal_expires: null } } : ov
     );
@@ -137,6 +146,17 @@ export function useNetwrthCore<T>(
 
   useEffect(() => {
     let alive = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const timer = setInterval(refresh, REFRESH_MS);
+    // Socket down (frontend suspended it while the screen slept, or it is
+    // still reconnecting): don't fire requests that can only fail. The
+    // "ready" listener below refetches the moment it is back.
+    if (hass.connection.connected === false) {
+      return () => {
+        alive = false;
+        clearInterval(timer);
+      };
+    }
     Promise.all([fetchOverview(hass, entry), fetchData(hass, entry)])
       .then(([ov, out]) => {
         if (!alive) return;
@@ -144,17 +164,34 @@ export function useNetwrthCore<T>(
         setData(out.data);
         setMasked(out.censored);
         setError(null);
+        failures.current = 0;
       })
       .catch((e) => {
         if (!alive) return;
-        setError(e?.message ?? String(e));
+        setError(errorText(e));
+        // Transient failures (a wake-up race, a dropped socket) shouldn't
+        // wait out the minute-long poll.
+        const code = errorCode(e);
+        if (code !== undefined && PERMANENT_ERRORS.has(code)) return;
+        const delay = RETRY_BASE_MS * 2 ** failures.current;
+        failures.current += 1;
+        if (delay < REFRESH_MS) retry = setTimeout(refresh, delay);
       });
-    const timer = setInterval(refresh, REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(timer);
+      clearTimeout(retry);
     };
   }, [hass, entry, fetchData, tick, refresh]);
+
+  // Refetch whenever the websocket (re)connects. A request already in flight
+  // when the socket dropped is rejected; this picks the card back up.
+  useEffect(() => {
+    const conn = hass.connection;
+    if (!conn.addEventListener) return;
+    conn.addEventListener("ready", refresh);
+    return () => conn.removeEventListener?.("ready", refresh);
+  }, [hass.connection, refresh]);
 
   // Censor-state push: when any card (or device, or automation) flips this
   // key's censor state, the integration fires an event and every subscribed
@@ -212,7 +249,29 @@ export function useNetwrthCore<T>(
     };
   }, [revealedUntil, expire, refresh]);
 
-  return { overview, data, masked, error, refresh };
+  // A failed refresh keeps the last good frame on screen: the cards replace
+  // their whole body with the error box, which is only right when there is
+  // nothing to show yet. With data on screen the error surfaces as `stale`
+  // (a badge) so a lasting failure is still visible.
+  return {
+    overview,
+    data,
+    masked,
+    error: data == null ? error : null,
+    stale: data != null ? error : null,
+    refresh,
+  };
+}
+
+// Corner badge on a card whose last refresh failed while older data is
+// still shown. Hover/long-press shows why.
+export function StaleBadge({ error }: { error: string | null }) {
+  if (!error) return null;
+  return (
+    <div className="stale-badge" title={`Not updated: ${error}. Retrying…`}>
+      stale
+    </div>
+  );
 }
 
 // The original account-series cycle, now a thin wrapper over the core.
@@ -222,12 +281,12 @@ export function useNetwrth(hass: Hass, entry: string | undefined, range: RangeKe
       fetchSeries(h, e, range).then((se) => ({ data: se.series, censored: se.censored })),
     [range]
   );
-  const { overview, data, masked, error, refresh } = useNetwrthCore<AccountSeries[]>(
+  const { overview, data, masked, error, stale, refresh } = useNetwrthCore<AccountSeries[]>(
     hass,
     entry,
     fetchData
   );
-  return { overview, series: data, masked, error, refresh };
+  return { overview, series: data, masked, error, stale, refresh };
 }
 
 const LockIcon = ({ open }: { open: boolean }) => (
@@ -263,7 +322,7 @@ export function LockControl({
   const doReveal = async (code: string) => {
     const out = await reveal(hass, entry, code, ttl).catch((e) => ({
       ok: false,
-      error: e?.message ?? String(e),
+      error: errorText(e),
     }));
     if (!out.ok) {
       setErr(out.error ?? "rejected");

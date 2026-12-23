@@ -12,6 +12,11 @@ import {
 // The slice of the hass object the cards rely on.
 export type Hass = {
   connection: {
+    // home-assistant-js-websocket Connection. `connected` and the ready /
+    // disconnected events are absent on the demo connection (always up).
+    connected?: boolean;
+    addEventListener?(event: "ready" | "disconnected", cb: () => void): void;
+    removeEventListener?(event: "ready" | "disconnected", cb: () => void): void;
     sendMessagePromise<T>(msg: Record<string, unknown>): Promise<T>;
     subscribeEvents<T>(
       callback: (ev: T) => void,
@@ -140,4 +145,26 @@ export function conceal(hass: Hass, entry?: string): Promise<{ ok: boolean }> {
     type: "netwrth/conceal",
     ...(entry ? { entry_id: entry } : {}),
   });
+}
+
+// Websocket errors arrive as {code, message} (result frames) or as a bare
+// number (home-assistant-js-websocket's ERR_* codes, e.g. 3 = connection
+// lost), not as Error objects: `e.message ?? String(e)` printed
+// "[object Object]".
+export function errorText(e: unknown): string {
+  if (e == null) return "Unknown error";
+  if (typeof e === "string") return e;
+  if (typeof e === "number") return e === 3 ? "Connection lost" : `Error ${e}`;
+  const o = e as { message?: unknown; error?: { message?: unknown } };
+  if (typeof o.message === "string") return o.message;
+  if (typeof o.error?.message === "string") return o.error.message;
+  return String(e);
+}
+
+// The websocket error code ("not_enabled", "not_found", "netwrth_error", 3 …).
+export function errorCode(e: unknown): string | number | undefined {
+  if (typeof e === "number") return e;
+  const o = e as { code?: unknown; error?: { code?: unknown } } | null;
+  const c = o?.code ?? o?.error?.code;
+  return typeof c === "string" || typeof c === "number" ? c : undefined;
 }

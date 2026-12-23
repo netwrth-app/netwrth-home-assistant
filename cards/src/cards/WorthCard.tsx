@@ -12,6 +12,7 @@ import {
   useNetwrth,
   useVisibleAccounts,
   ambientEffect,
+  StaleBadge,
 } from "./common";
 
 export type WorthCardConfig = BaseCardConfig & {
@@ -41,7 +42,7 @@ export default function WorthCard({
   const [mode, setMode] = useState<ChartMode>(
     config.mode && view.modes.includes(config.mode) ? config.mode : view.defaultMode
   );
-  const { overview, series, masked, error, refresh } = useNetwrth(hass, config.entry, range);
+  const { overview, series, masked, error, stale, refresh } = useNetwrth(hass, config.entry, range);
   const visible = useVisibleAccounts(overview);
   const accounts = useMemo(() => visible.filter(view.pick), [visible, view]);
 
@@ -81,6 +82,7 @@ export default function WorthCard({
           )}
         </span>
       </div>
+      <StaleBadge error={stale} />
       {error && <div className="error-box">{error}</div>}
       {!error && (!overview || !series) && <div className="status">Loading…</div>}
       {!error && overview && series && rows.length === 0 && (

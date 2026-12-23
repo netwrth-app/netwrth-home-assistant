@@ -13,6 +13,7 @@ import {
   ambientEffect,
   useNetwrthCore,
   useVisibleAccounts,
+  StaleBadge,
 } from "./common";
 import { MonthNav, amt, currentMonth } from "./spendingCommon";
 
@@ -83,7 +84,7 @@ export default function CardCycleCard({
       ),
     [month]
   );
-  const { overview, data, masked, error, refresh } = useNetwrthCore<Payload>(
+  const { overview, data, masked, error, stale, refresh } = useNetwrthCore<Payload>(
     hass,
     config.entry,
     fetchData
@@ -192,6 +193,7 @@ export default function CardCycleCard({
           )}
         </span>
       </div>
+      <StaleBadge error={stale} />
       {error && <div className="error-box">{error}</div>}
       {!error && !data && <div className="status">Loading…</div>}
       {!error && data && withData.length === 0 && (

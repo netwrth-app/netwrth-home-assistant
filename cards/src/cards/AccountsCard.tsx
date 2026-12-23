@@ -12,6 +12,7 @@ import {
   useNetwrth,
   useVisibleAccounts,
   ambientEffect,
+  StaleBadge,
 } from "./common";
 
 export type AccountsCardConfig = BaseCardConfig & {
@@ -62,7 +63,7 @@ export default function AccountsCard({
 }) {
   const view = VIEWS.find((v) => v.key === (config.view ?? "all")) ?? VIEWS[2];
   const [range, setRange] = useState<RangeKey>(config.range ?? "1m");
-  const { overview, series, masked, error, refresh } = useNetwrth(hass, config.entry, range);
+  const { overview, series, masked, error, stale, refresh } = useNetwrth(hass, config.entry, range);
   const visible = useVisibleAccounts(overview);
   const nameFilter = config.accounts;
   const accounts = useMemo(() => {
@@ -128,6 +129,7 @@ export default function AccountsCard({
           )}
         </span>
       </div>
+      <StaleBadge error={stale} />
       {error && <div className="error-box">{error}</div>}
       {!error && !overview && <div className="status">Loading…</div>}
       {!error && overview && groups.length === 0 && (

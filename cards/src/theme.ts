@@ -218,6 +218,24 @@ export function cardCss(mode: ThemeMode): string {
     font-size: 13px;
   }
   .reveal-note { font-size: 11px; color: var(--nb-muted); }
+  /* Last refresh failed; the frame on screen is older data (see StaleBadge). */
+  .stale-badge {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    z-index: 2;
+    font-size: 10px;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--nb-amber, #fbbf24);
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 3px 7px;
+    background: var(--nb-bg);
+    opacity: 0.85;
+    pointer-events: auto;
+  }
 
   /* stat card (the web hero, card-sized): one big number, its change as a
      tinted chip, and — uncensored — the composition bar under it. */

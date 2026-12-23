@@ -6,7 +6,7 @@ import {
   fetchSpendingRecurring,
 } from "../lib/ha";
 import { RecurringStream } from "../lib/types";
-import { BaseCardConfig, LockControl, ambientEffect, useNetwrthCore } from "./common";
+import { BaseCardConfig, LockControl, ambientEffect, useNetwrthCore, StaleBadge } from "./common";
 import { MonthNav, amt, currentMonth, themeColor } from "./spendingCommon";
 
 // The recurring-bills calendar: day of month across, cost up. Vendored from
@@ -80,7 +80,7 @@ export default function BillsCard({
       fetchSpendingRecurring(h, e, month).then((rec) => ({ data: rec, censored: rec.censored })),
     [month]
   );
-  const { overview, data, masked, error, refresh } = useNetwrthCore<SpendingRecurring>(
+  const { overview, data, masked, error, stale, refresh } = useNetwrthCore<SpendingRecurring>(
     hass,
     config.entry,
     fetchData
@@ -244,6 +244,7 @@ export default function BillsCard({
           )}
         </span>
       </div>
+      <StaleBadge error={stale} />
       {error && <div className="error-box">{error}</div>}
       {!error && !data && <div className="status">Loading…</div>}
       {!error && data && empty && <div className="status">No recurring activity this month.</div>}

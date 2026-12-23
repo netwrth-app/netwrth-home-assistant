@@ -9,7 +9,7 @@ import {
   fetchSpendingTransactions,
 } from "../lib/ha";
 import { SpendingSummary, SpendingTxn } from "../lib/types";
-import { BaseCardConfig, LockControl, ambientEffect, useNetwrthCore } from "./common";
+import { BaseCardConfig, LockControl, ambientEffect, useNetwrthCore, StaleBadge } from "./common";
 import {
   MonthNav,
   NON_SPEND,
@@ -148,7 +148,7 @@ export default function SpendingCard({
       ),
     [month]
   );
-  const { overview, data, masked, error, refresh } = useNetwrthCore<Payload>(
+  const { overview, data, masked, error, stale, refresh } = useNetwrthCore<Payload>(
     hass,
     config.entry,
     fetchData
@@ -216,6 +216,7 @@ export default function SpendingCard({
           )}
         </span>
       </div>
+      <StaleBadge error={stale} />
       {error && <div className="error-box">{error}</div>}
       {!error && !summary && <div className="status">Loading…</div>}
       {!error && summary && (
