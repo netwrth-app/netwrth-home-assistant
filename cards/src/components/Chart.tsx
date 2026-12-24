@@ -16,7 +16,7 @@ import {
 } from "recharts";
 import { Account, ChartMode, RangeKey } from "../lib/types";
 import { Row, debtOfRow, deltaSeries, flowSeries, sumRow } from "../lib/series";
-import { money, moneyCompact, pct, shortDate, signedMoney } from "../lib/format";
+import { formatters, pct, shortDate } from "../lib/format";
 
 export type { ChartMode };
 
@@ -68,6 +68,7 @@ export default function Chart({
   range,
   masked = false,
   compact = true,
+  currency,
 }: {
   rows: Row[];
   accounts: Account[];
@@ -75,7 +76,9 @@ export default function Chart({
   range: RangeKey;
   masked?: boolean;
   compact?: boolean;
+  currency?: string;
 }) {
+  const { money, moneyCompact, signedMoney } = formatters(currency);
   const withTime = range === "1d" || range === "1w";
   const fmtX = (ts: number) => shortDate(ts, withTime);
   // Censored, total/category modes: series are rebased to "% change since the

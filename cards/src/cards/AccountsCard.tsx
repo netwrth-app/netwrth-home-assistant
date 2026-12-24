@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import Ambient from "../components/Ambient";
 import { Hass } from "../lib/ha";
-import { money, pct } from "../lib/format";
+import { Formatters, formatters, pct } from "../lib/format";
 import { Account, RANGES, RangeKey } from "../lib/types";
 import { VIEWS, ViewKey } from "../lib/views";
 import {
@@ -46,7 +46,7 @@ function monogram(a: Account) {
   return { letter: inst.trim().charAt(0).toUpperCase() || "?", g1, g2 };
 }
 
-function balanceLabel(a: Account, masked: boolean): string {
+function balanceLabel(a: Account, masked: boolean, money: Formatters["money"]): string {
   if (a.balance == null) return "–";
   const v = parseFloat(a.balance);
   return masked ? `${v.toFixed(1)}%` : money(v, true);
@@ -64,6 +64,7 @@ export default function AccountsCard({
   const view = VIEWS.find((v) => v.key === (config.view ?? "all")) ?? VIEWS[2];
   const [range, setRange] = useState<RangeKey>(config.range ?? "1m");
   const { overview, series, masked, error, stale, refresh } = useNetwrth(hass, config.entry, range);
+  const { money } = formatters(overview?.currency);
   const visible = useVisibleAccounts(overview);
   const nameFilter = config.accounts;
   const accounts = useMemo(() => {
@@ -145,6 +146,7 @@ export default function AccountsCard({
                 kind={g.kind}
                 accounts={g.accounts}
                 masked={masked}
+                money={money}
                 deltas={deltas}
               />
             ))}
@@ -160,11 +162,13 @@ function FragmentRows({
   kind,
   accounts,
   masked,
+  money,
   deltas,
 }: {
   kind: string;
   accounts: Account[];
   masked: boolean;
+  money: Formatters["money"];
   deltas: Map<number, number>;
 }) {
   return (
@@ -192,7 +196,7 @@ function FragmentRows({
                 </span>
               </span>
             </td>
-            <td className="num">{balanceLabel(a, masked)}</td>
+            <td className="num">{balanceLabel(a, masked, money)}</td>
             <td className={`num row-delta ${delta == null ? "muted" : delta >= 0 ? "up" : "down"}`}>
               {delta == null ? "–" : pct(delta)}
             </td>

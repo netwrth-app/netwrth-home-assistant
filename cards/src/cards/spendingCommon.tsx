@@ -1,5 +1,3 @@
-import { MASK, money } from "../lib/format";
-
 // Shared helpers for the spending cards, vendored from the app repo's
 // frontend/components/spending/shared.tsx — keep the values and hashing
 // identical so a merchant/theme looks the same in HA and on the web.
@@ -34,10 +32,6 @@ export const PER_MONTH: Record<string, number> = {
   quarterly: 1 / 3,
   annual: 1 / 12,
 };
-
-export function amt(v: number, censored: boolean): string {
-  return censored ? MASK : money(v, Math.abs(v) < 100);
-}
 
 export function currentMonth(): string {
   return new Date().toISOString().slice(0, 7);

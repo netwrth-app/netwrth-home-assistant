@@ -62,9 +62,11 @@ class NetwrthClient:
         """Describe the key: scope, censored state, PIN requirement."""
         return await self._request("GET", "/api/me")
 
-    async def accounts(self) -> list[dict[str, Any]]:
-        out = await self._request("GET", "/api/accounts")
-        return out.get("accounts", [])
+    async def accounts(self) -> dict[str, Any]:
+        """Full response: {"accounts": [...], "base_currency": str, ...}.
+        Balances are already converted to base_currency.
+        """
+        return await self._request("GET", "/api/accounts")
 
     async def series(self, range_key: str = "all") -> dict[str, Any]:
         """Full response: {"series": [...], "censored": bool} — the flag is

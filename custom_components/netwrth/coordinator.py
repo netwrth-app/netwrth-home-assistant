@@ -42,6 +42,7 @@ class NetwrthData:
     kind_shares: dict[str, float] = field(default_factory=dict)
     changes: dict[str, float | None] = field(default_factory=dict)
     newest_balance_at: datetime | None = None
+    base_currency: str | None = None
 
     @property
     def censored(self) -> bool:
@@ -151,14 +152,17 @@ class NetwrthCoordinator(DataUpdateCoordinator[NetwrthData]):
     async def _async_update_data(self) -> NetwrthData:
         try:
             me = await self.client.me()
-            accounts = await self.client.accounts()
+            accounts_resp = await self.client.accounts()
             series = (await self.client.series("1y")).get("series", [])
         except NetwrthAuthError as err:
             raise UpdateFailed(f"API key rejected: {err}") from err
         except NetwrthError as err:
             raise UpdateFailed(str(err)) from err
 
-        data = NetwrthData(me=me, accounts=accounts)
+        accounts = accounts_resp.get("accounts") or []
+        data = NetwrthData(
+            me=me, accounts=accounts, base_currency=accounts_resp.get("base_currency")
+        )
         data.visible = [a for a in accounts if not a.get("hidden")]
 
         total = 0.0
@@ -230,6 +234,13 @@ class NetwrthCoordinator(DataUpdateCoordinator[NetwrthData]):
 
     @property
     def currency(self) -> str:
+        """The currency balances and totals are in: the owner's base currency.
+
+        An account's own currency is only the fallback for deployments that
+        predate base currencies (and conversion).
+        """
+        if self.data and self.data.base_currency:
+            return self.data.base_currency
         if self.data and self.data.visible:
             return self.data.visible[0].get("currency") or "USD"
         return "USD"

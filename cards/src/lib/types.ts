@@ -50,6 +50,7 @@ export type ApiKey = {
 export type ThemeTotal = {
   theme: string;
   total: string; // decimal string, positive = money out; censor-scaled when censored
+  spend?: string; // what a spend theme adds to total_spend; absent on older servers
   count: number;
 };
 

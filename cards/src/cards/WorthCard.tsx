@@ -91,6 +91,7 @@ export default function WorthCard({
       {!error && overview && series && rows.length > 0 && (
         <div className="chart-fill">
           <Chart
+            currency={overview?.currency}
             rows={rows}
             accounts={accounts}
             mode={mode}

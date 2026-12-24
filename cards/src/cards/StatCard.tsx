@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import Ambient from "../components/Ambient";
 import { Hass } from "../lib/ha";
-import { MASK, money, moneyCompact, pct, signedMoney } from "../lib/format";
+import { Formatters, MASK, formatters, pct } from "../lib/format";
 import { Account } from "../lib/types";
 import { alignSeries, debtOfRow, sumRow } from "../lib/series";
 import { RANGES, RangeKey } from "../lib/types";
@@ -67,7 +67,7 @@ function partsOf(view: ViewKey, values: Record<number, number>, accounts: Accoun
   ];
 }
 
-function Composition({ parts }: { parts: Part[] }) {
+function Composition({ parts, moneyCompact }: { parts: Part[]; moneyCompact: Formatters["moneyCompact"] }) {
   const drawn = parts.filter((p) => p.v !== 0);
   const totalAbs = drawn.reduce((s, p) => s + Math.abs(p.v), 0);
   if (drawn.length < 2 || totalAbs === 0) return null;
@@ -109,6 +109,7 @@ export default function StatCard({
   const view = VIEWS.find((v) => v.key === (config.view ?? "all")) ?? VIEWS[2];
   const [range, setRange] = useState<RangeKey>(config.range ?? "1m");
   const { overview, series, masked, error, stale, refresh } = useNetwrth(hass, config.entry, range);
+  const { money, moneyCompact, signedMoney } = formatters(overview?.currency);
   const visible = useVisibleAccounts(overview);
   const accounts = useMemo(() => visible.filter(view.pick), [visible, view]);
 
@@ -181,7 +182,7 @@ export default function StatCard({
               <span>over {range}</span>
             </div>
           )}
-          {config.show_composition !== false && <Composition parts={stat.parts} />}
+          {config.show_composition !== false && <Composition parts={stat.parts} moneyCompact={moneyCompact} />}
         </>
       )}
       </div>

@@ -161,6 +161,8 @@ Censor-safe and always created:
 
 Real-currency sensors — **Total** plus a per-kind total each — are an explicit opt-in in the integration options (the option only appears on full-access keys). They ship disabled in the entity registry, so enable the ones you want by hand, and they go **unavailable while censored**: dollars only reach HA's recorder during a reveal window.
 
+Cards and real-currency sensors use the base currency set in your netwrth account (*Settings → General*).
+
 Entity ids are prefixed with the device name, which comes from your API key's label — a key labeled `Wall tablet` yields `sensor.netwrth_wall_tablet_total_change_week`:
 
 ```yaml

@@ -1,4 +1,5 @@
 import Ambient from "../components/Ambient";
+import { formatters } from "../lib/format";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Hass,
@@ -15,7 +16,7 @@ import {
   useVisibleAccounts,
   StaleBadge,
 } from "./common";
-import { MonthNav, amt, currentMonth } from "./spendingCommon";
+import { MonthNav, currentMonth } from "./spendingCommon";
 
 // The credit-card cycle: per card, how the balance climbs with purchases
 // and drops at payments across the selected month, with the month's
@@ -89,6 +90,7 @@ export default function CardCycleCard({
     config.entry,
     fetchData
   );
+  const { amt } = formatters(overview?.currency);
   const visibleAccounts = useVisibleAccounts(overview);
   const cards = useMemo(
     () => visibleAccounts.filter((a) => a.kind === "credit"),

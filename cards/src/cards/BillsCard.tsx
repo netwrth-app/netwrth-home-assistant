@@ -1,4 +1,5 @@
 import Ambient from "../components/Ambient";
+import { formatters } from "../lib/format";
 import { useCallback, useMemo, useState } from "react";
 import {
   Hass,
@@ -7,7 +8,7 @@ import {
 } from "../lib/ha";
 import { RecurringStream } from "../lib/types";
 import { BaseCardConfig, LockControl, ambientEffect, useNetwrthCore, StaleBadge } from "./common";
-import { MonthNav, amt, currentMonth, themeColor } from "./spendingCommon";
+import { MonthNav, currentMonth, themeColor } from "./spendingCommon";
 
 // The recurring-bills calendar: day of month across, cost up. Vendored from
 // frontend/components/spending/SubscriptionCalendar.tsx in the app repo
@@ -85,6 +86,7 @@ export default function BillsCard({
     config.entry,
     fetchData
   );
+  const { amt } = formatters(overview?.currency);
 
   const streams = data?.streams ?? [];
   const expected = data?.expected ?? [];

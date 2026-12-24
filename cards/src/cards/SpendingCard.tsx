@@ -1,6 +1,6 @@
 import Ambient from "../components/Ambient";
 import { useCallback, useState } from "react";
-import { MASK, money } from "../lib/format";
+import { Formatters, MASK, formatters } from "../lib/format";
 import {
   Hass,
   SpendingRecurring,
@@ -14,7 +14,6 @@ import {
   MonthNav,
   NON_SPEND,
   PER_MONTH,
-  amt,
   currentMonth,
   themeColor,
 } from "./spendingCommon";
@@ -66,10 +65,12 @@ function SpendDonut({
   rows,
   totalSpend,
   censored,
+  fmt: { amt, money },
 }: {
   rows: { theme: string; total: string }[];
   totalSpend: number;
   censored: boolean;
+  fmt: Formatters;
 }) {
   const total = rows.reduce((a, r) => a + parseFloat(r.total), 0);
   if (total <= 0) return null;
@@ -85,7 +86,9 @@ function SpendDonut({
   const C = 90;
   let angle = -Math.PI / 2; // start at 12 o'clock
   const arcs = slices.map((s) => {
-    const sweep = (s.value / total) * Math.PI * 2;
+    // Just short of a full turn: an arc ending where it starts draws nothing,
+    // so a month with a single theme would lose its ring.
+    const sweep = Math.min((s.value / total) * Math.PI * 2, Math.PI * 2 - 1e-3);
     const a0 = angle;
     const a1 = angle + sweep;
     angle = a1;
@@ -153,6 +156,8 @@ export default function SpendingCard({
     config.entry,
     fetchData
   );
+  const fmt = formatters(overview?.currency);
+  const { amt, money } = fmt;
 
   const setMonthAndClose = (m: string) => {
     setMonth(m);
@@ -176,9 +181,17 @@ export default function SpendingCard({
   const summary = data?.summary ?? null;
   const recurring = data?.recurring ?? null;
 
-  const spendRows = summary
-    ? summary.themes.filter((t) => !NON_SPEND.has(t.theme) && parseFloat(t.total) > 0)
-    : [];
+  // A merchant theme whose refunds outweighed its purchases stays listed (as
+  // a credit, with no bar) and nets into the total; the donut shows spend
+  // only. "other"/"payments" money in may not be a refund.
+  const spendRows = (summary?.themes ?? [])
+    .map((t) => ({ ...t, total: t.spend ?? t.total })) // what each adds to "Spent"
+    .filter((t) => {
+      const v = parseFloat(t.total);
+      return !NON_SPEND.has(t.theme) && (v > 0 || (v < 0 && t.theme !== "other" && t.theme !== "payments"));
+    })
+    .sort((a, b) => parseFloat(b.total) - parseFloat(a.total));
+  const donutRows = spendRows.filter((t) => parseFloat(t.total) > 0);
   const maxTotal = Math.max(1e-9, ...spendRows.map((t) => parseFloat(t.total)));
   const bills = recurring ? recurring.streams.filter((s) => !s.is_income) : [];
   const activeBills = bills.filter((s) => s.active);
@@ -253,9 +266,10 @@ export default function SpendingCard({
             <div className="spend-themes-split">
               {config.show_donut !== false && (
                 <SpendDonut
-                  rows={spendRows}
+                  rows={donutRows}
                   totalSpend={parseFloat(summary.total_spend)}
                   censored={masked}
+                  fmt={fmt}
                 />
               )}
               <div className="spend-themes-bars">
@@ -273,13 +287,15 @@ export default function SpendingCard({
                         {t.theme}
                       </span>
                       <span className="spend-row-bar">
-                        <span
-                          className="spend-row-fill"
-                          style={{
-                            width: `${(parseFloat(t.total) / maxTotal) * 100}%`,
-                            ["--bar-color" as string]: themeColor(t.theme),
-                          }}
-                        />
+                        {parseFloat(t.total) > 0 && (
+                          <span
+                            className="spend-row-fill"
+                            style={{
+                              width: `${(parseFloat(t.total) / maxTotal) * 100}%`,
+                              ["--bar-color" as string]: themeColor(t.theme),
+                            }}
+                          />
+                        )}
                       </span>
                       <span className="spend-row-amount">{amt(parseFloat(t.total), masked)}</span>
                       <span className="muted spend-row-count">{t.count}×</span>
