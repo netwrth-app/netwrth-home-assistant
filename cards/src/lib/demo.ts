@@ -1,4 +1,4 @@
-import { Hass } from "./ha";
+import { CensorChange, Hass } from "./ha";
 
 // Seeded sample data served in place of a netwrth connection. Powers the
 // `demo: true` card option (preview a card before connecting, or stage a
@@ -139,7 +139,7 @@ const STREAM_DEFS: StreamDef[] = [
 ];
 
 
-type Sub = (ev: { data: { entry_id: string } }) => void;
+type Sub = (change: CensorChange) => void;
 
 // One shared instance: every demo card on a page sees the same censor state,
 // and a reveal in one refreshes the others through the censor event, exactly
@@ -149,7 +149,7 @@ export function makeDemoHass(startCensored = false): Hass {
   const subs = new Set<Sub>();
   const scale = (v: number) => (v / NET) * 100;
   const notify = () => {
-    for (const s of subs) s({ data: { entry_id: "demo" } });
+    for (const s of subs) s({ entry_id: "demo", censored });
   };
 
   // Past months replay the full list; the live month cuts at "today".
@@ -317,7 +317,7 @@ export function makeDemoHass(startCensored = false): Hass {
         if (type === "netwrth/entries") return [{ entry_id: "demo", title: "demo", scope: "read_full" }];
         throw new Error("unknown: " + type);
       },
-      async subscribeEvents(cb: Sub) {
+      async subscribeMessage(cb: Sub) {
         subs.add(cb);
         return async () => {
           subs.delete(cb);

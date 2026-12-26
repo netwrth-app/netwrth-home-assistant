@@ -18,20 +18,75 @@ export type Hass = {
     addEventListener?(event: "ready" | "disconnected", cb: () => void): void;
     removeEventListener?(event: "ready" | "disconnected", cb: () => void): void;
     sendMessagePromise<T>(msg: Record<string, unknown>): Promise<T>;
-    subscribeEvents<T>(
-      callback: (ev: T) => void,
-      eventType: string
+    subscribeMessage<T>(
+      callback: (msg: T) => void,
+      msg: Record<string, unknown>,
+      options?: { resubscribe?: boolean }
     ): Promise<() => Promise<void>>;
   };
 };
 
-export type CensorChangedEvent = {
-  data: { entry_id: string; censored: boolean };
-};
+export type CensorChange = { entry_id: string; censored: boolean };
 
-// Fired by the integration whenever the key's censor state flips (a reveal
-// from any card or device, a conceal, a service call, or window expiry).
-export const EVENT_CENSOR_CHANGED = "netwrth_censor_changed";
+const RESUBSCRIBE_BASE_MS = 2_000;
+const RESUBSCRIBE_MAX_MS = 60_000;
+
+// Calls back whenever a key's censor state flips (a reveal from any card or
+// device, a conceal, a service call, or window expiry), or with null when a
+// flip may have been missed. Goes through the integration's own command: Home
+// Assistant refuses bus subscriptions to custom events from non-admin users,
+// which is what wall tablets usually are.
+//
+// The command only exists once the integration has loaded, and after a Home
+// Assistant restart the socket is back before that. The library's automatic
+// resubscribe tries once and gives up, so this handles reconnects itself and
+// keeps trying.
+export function onCensorChange(hass: Hass, cb: (change: CensorChange | null) => void): () => void {
+  const conn = hass.connection;
+  let closed = false;
+  let socket = 0; // counts reconnects: a subscription dies with its socket
+  let failures = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let unsub: (() => Promise<void>) | null = null;
+
+  const subscribe = () => {
+    if (conn.connected === false) return; // "ready" picks it up
+    const mine = socket;
+    conn
+      .subscribeMessage<CensorChange>(cb, { type: "netwrth/subscribe_censor" }, { resubscribe: false })
+      .then((u) => {
+        if (mine !== socket) return;
+        if (closed) {
+          u().catch(() => undefined);
+          return;
+        }
+        unsub = u;
+        if (failures > 0) cb(null);
+        failures = 0;
+      })
+      .catch(() => {
+        if (closed || mine !== socket) return;
+        timer = setTimeout(subscribe, Math.min(RESUBSCRIBE_BASE_MS * 2 ** failures, RESUBSCRIBE_MAX_MS));
+        failures += 1;
+      });
+  };
+  const onReady = () => {
+    socket += 1;
+    clearTimeout(timer);
+    unsub = null;
+    failures = 0;
+    subscribe();
+  };
+
+  conn.addEventListener?.("ready", onReady);
+  subscribe();
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    conn.removeEventListener?.("ready", onReady);
+    unsub?.().catch(() => undefined);
+  };
+}
 
 export type Me = {
   label: string;

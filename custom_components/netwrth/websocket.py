@@ -12,13 +12,14 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .api import NetwrthError, NetwrthPinError
 from .const import (
     DEFAULT_REVEAL_TTL_MINUTES,
     DOMAIN,
+    EVENT_CENSOR_CHANGED,
     OPT_REVEAL_TTL,
     RANGES,
     SCOPE_READ_FULL,
@@ -75,6 +76,16 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_spending_transactions)
     websocket_api.async_register_command(hass, ws_reveal)
     websocket_api.async_register_command(hass, ws_conceal)
+    websocket_api.async_register_command(hass, ws_subscribe_censor)
+
+    # A flip from a service call, the web app or window expiry never passes
+    # through ws_reveal/ws_conceal. Registered before any card's subscription,
+    # so the cache is empty by the time a card is told to refetch.
+    @callback
+    def _on_censor_change(event: Event) -> None:
+        _invalidate_cache(event.data["entry_id"])
+
+    hass.bus.async_listen(EVENT_CENSOR_CHANGED, _on_censor_change)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "netwrth/entries"})
@@ -314,3 +325,24 @@ async def ws_conceal(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
     # must land now, not whenever the cooldown lapses.
     await rt.coordinator.async_refresh()
     connection.send_result(msg["id"], {"ok": True, **out})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "netwrth/subscribe_censor"})
+@callback
+def ws_subscribe_censor(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Push censor-state flips to a card.
+
+    Home Assistant only lets admins subscribe to custom events on the bus, so
+    a wall tablet signed in as a regular user would keep showing revealed
+    amounts until its next poll. The payload is only the entry id and the
+    flag, both of which any user can already read via netwrth/overview.
+    """
+
+    @callback
+    def _forward(event: Event) -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], dict(event.data)))
+
+    connection.subscriptions[msg["id"]] = hass.bus.async_listen(
+        EVENT_CENSOR_CHANGED, _forward
+    )
+    connection.send_result(msg["id"])

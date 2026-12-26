@@ -2,13 +2,12 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { createPortal } from "react-dom";
 import { AccountSeries, RangeKey } from "../lib/types";
 import {
-  CensorChangedEvent,
-  EVENT_CENSOR_CHANGED,
   Hass,
   Overview,
   conceal,
   fetchOverview,
   fetchSeries,
+  onCensorChange,
   errorCode,
   errorText,
   reveal,
@@ -194,29 +193,19 @@ export function useNetwrthCore<T>(
   }, [hass.connection, refresh]);
 
   // Censor-state push: when any card (or device, or automation) flips this
-  // key's censor state, the integration fires an event and every subscribed
-  // card refetches at once — no waiting out the poll interval. entryIdRef
-  // tracks the resolved entry so one subscription outlives overview reloads.
+  // key's censor state, every card refetches at once, with no waiting out the
+  // poll interval. entryIdRef tracks the resolved entry so one subscription
+  // outlives overview reloads.
   const entryIdRef = useRef<string | null>(null);
   entryIdRef.current = overview?.entry_id ?? null;
-  useEffect(() => {
-    let unsub: (() => Promise<void>) | null = null;
-    let alive = true;
-    hass.connection
-      .subscribeEvents<CensorChangedEvent>((ev) => {
+  useEffect(
+    () =>
+      onCensorChange(hass, (change) => {
         const mine = entryIdRef.current;
-        if (mine == null || ev.data.entry_id === mine) refresh();
-      }, EVENT_CENSOR_CHANGED)
-      .then((u) => {
-        if (alive) unsub = u;
-        else u();
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-      unsub?.();
-    };
-  }, [hass.connection, refresh]);
+        if (change == null || mine == null || change.entry_id === mine) refresh();
+      }),
+    [hass.connection, refresh]
+  );
 
   // Cosmetic local deadline at reveal expiry (+1s slack for clock skew).
   useEffect(() => {

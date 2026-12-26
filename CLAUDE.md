@@ -20,9 +20,10 @@ the old bundle.
 
 The test HA is https://hassio.in.purrhub.dev — HA Container running as Kubernetes
 StatefulSet `hassio-0`, namespace `home-automation`, on the home cluster (manifests in
-`~/src/home-cluster/kubernetes/apps/home-automation/hassio/`). netwrth is NOT installed
-via HACS there; deploy by copying files into the pod (only port 443 is exposed — no SSH,
-no Samba):
+`~/src/home-cluster/kubernetes/apps/home-automation/hassio/`). netwrth is installed
+there through HACS (the Marketplace) from `netwrth-app/netwrth-home-assistant`: after a
+release, update it there. To try an unreleased build, copy files into the pod (only port
+443 is exposed — no SSH, no Samba); the next Marketplace update replaces them:
 
 ```sh
 kubectl -n home-automation cp custom_components/netwrth hassio-0:/config/custom_components/
